@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { LearningTierId, PersistedAcademyState } from '../types/academy';
+import type { LearningTierId, PersistedAcademyState, SocVerdict } from '../types/academy';
 import {
   DEFAULT_PERSISTED_STATE,
   loadPersistedState,
@@ -131,6 +131,16 @@ export function useAcademyState() {
     [updateAndSave]
   );
 
+  const setSocVerdict = useCallback(
+    (logId: string, verdict: SocVerdict) => {
+      updateAndSave((prev) => ({
+        ...prev,
+        socVerdicts: { ...prev.socVerdicts, [logId]: verdict },
+      }));
+    },
+    [updateAndSave]
+  );
+
   const markFlashcard = useCallback(
     (term: string, known: boolean) => {
       updateAndSave((prev) => ({
@@ -207,6 +217,7 @@ export function useAcademyState() {
     togglePilotStep,
     toggleKevTriaged,
     toggleNistControl,
+    setSocVerdict,
     markFlashcard,
     toggleStudyWeek,
     recordExamScore,

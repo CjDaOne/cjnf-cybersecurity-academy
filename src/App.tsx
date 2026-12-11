@@ -30,6 +30,7 @@ export function App() {
     togglePilotStep,
     toggleKevTriaged,
     toggleNistControl,
+    setSocVerdict,
     markFlashcard,
     toggleStudyWeek,
     recordExamScore,
@@ -82,6 +83,7 @@ export function App() {
             pilotChecks={persisted.pilotChecks}
             kevTriaged={persisted.kevTriaged}
             nistChecks={persisted.nistChecks}
+            socVerdicts={persisted.socVerdicts}
             onSelectTier={setLearningTier}
             onToggleProjTask={toggleProjTask}
             onToggleProjectDone={toggleProjectDone}
@@ -89,6 +91,7 @@ export function App() {
             onTogglePilotStep={togglePilotStep}
             onToggleKevTriaged={toggleKevTriaged}
             onToggleNistControl={toggleNistControl}
+            onSetSocVerdict={setSocVerdict}
             onToast={showToast}
           />
         )}

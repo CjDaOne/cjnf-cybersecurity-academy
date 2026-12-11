@@ -1,10 +1,11 @@
-import { CheckCircle2, Circle, Landmark, ShieldAlert, ClipboardCheck } from 'lucide-react';
+import { Activity, CheckCircle2, Circle, Landmark, ShieldAlert, ClipboardCheck } from 'lucide-react';
 import { useState } from 'react';
 import { CISA_KEV_CATALOG_VERSION, CISA_KEV_SAMPLE } from '../data/cisaKev';
 import { LEARNING_TIERS, PILOT_STEPS } from '../data/domains';
 import { NIST_800_171_CONTROLS } from '../data/nist800171';
 import { CJNF_PROJECTS } from '../data/projects';
-import type { LearningTierId } from '../types/academy';
+import { SOC_LOG_DATASET } from '../data/socLogs';
+import type { LearningTierId, SocLogSource, SocVerdict } from '../types/academy';
 
 interface CjnfLabViewProps {
   learningTier: LearningTierId;
@@ -14,6 +15,7 @@ interface CjnfLabViewProps {
   pilotChecks: Record<string, boolean>;
   kevTriaged: Record<string, boolean>;
   nistChecks: Record<string, boolean>;
+  socVerdicts: Record<string, SocVerdict>;
   onSelectTier: (tier: LearningTierId, label: string) => void;
   onToggleProjTask: (key: string) => void;
   onToggleProjectDone: (id: string) => void;
@@ -21,6 +23,7 @@ interface CjnfLabViewProps {
   onTogglePilotStep: (id: string) => void;
   onToggleKevTriaged: (cveId: string) => void;
   onToggleNistControl: (ctrlId: string) => void;
+  onSetSocVerdict: (logId: string, verdict: SocVerdict) => void;
   onToast: (msg: string) => void;
 }
 
@@ -42,6 +45,7 @@ export function CjnfLabView({
   pilotChecks,
   kevTriaged,
   nistChecks,
+  socVerdicts,
   onSelectTier,
   onToggleProjTask,
   onToggleProjectDone,
@@ -49,12 +53,15 @@ export function CjnfLabView({
   onTogglePilotStep,
   onToggleKevTriaged,
   onToggleNistControl,
+  onSetSocVerdict,
   onToast,
 }: CjnfLabViewProps) {
   const [openProjects, setOpenProjects] = useState<Record<string, boolean>>({ p1: true });
   const [kevFilter, setKevFilter] = useState<'all' | 'ransomware'>('all');
   const [kevSearch, setKevSearch] = useState('');
   const [nistFilter, setNistFilter] = useState('all');
+  const [socSourceFilter, setSocSourceFilter] = useState<'all' | SocLogSource>('all');
+  const [socSearch, setSocSearch] = useState('');
 
   const [planHours, setPlanHours] = useState('10');
   const [planGoal, setPlanGoal] = useState('dual');
@@ -72,6 +79,17 @@ export function CjnfLabView({
   const pilotDone = PILOT_STEPS.filter((s) => pilotChecks[s.id]).length;
   const kevDoneCount = CISA_KEV_SAMPLE.filter((k) => kevTriaged[k.cveID]).length;
   const nistDoneCount = NIST_800_171_CONTROLS.filter((c) => nistChecks[c.id]).length;
+  const socTriagedCount = SOC_LOG_DATASET.filter((l) => Boolean(socVerdicts[l.id])).length;
+  const socCorrectCount = SOC_LOG_DATASET.filter((l) => socVerdicts[l.id] === l.expectedVerdict).length;
+
+  const filteredSocLogs = SOC_LOG_DATASET.filter((l) => {
+    if (socSourceFilter !== 'all' && l.source !== socSourceFilter) return false;
+    const q = socSearch.trim().toLowerCase();
+    if (!q) return true;
+    return `${l.id} ${l.eventId} ${l.host} ${l.user} ${l.srcIp} ${l.destIp ?? ''} ${l.mitreId} ${l.summary}`
+      .toLowerCase()
+      .includes(q);
+  });
 
   const filteredKev = CISA_KEV_SAMPLE.filter((k) => {
     if (kevFilter === 'ransomware' && k.knownRansomwareCampaignUse !== 'Known') return false;
@@ -310,6 +328,146 @@ export function CjnfLabView({
                         })}
                       </div>
                     </div>
+
+                    {p.id === 'p2' && (
+                      <div className="p-4 rounded-xl bg-slate-950 border border-indigo-500/30 space-y-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <Activity className="w-4 h-4 text-indigo-400" aria-hidden="true" />
+                            <div>
+                              <div className="font-bold text-white">
+                                Interactive Dataset: SOC Telemetry &amp; Alert Triage Drill (Wazuh / Sysmon / RFC 5424)
+                              </div>
+                              <div className="text-[11px] text-slate-400">
+                                Classify synthetic lab telemetry as True Positive (escalate) or False Positive (tune) using MITRE ATT&amp;CK context.
+                              </div>
+                            </div>
+                          </div>
+                          <span className="text-[11px] font-bold text-indigo-300">
+                            {socTriagedCount} / {SOC_LOG_DATASET.length} Triaged ({socCorrectCount} Accurate)
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="text"
+                            aria-label="Filter SOC telemetry logs"
+                            value={socSearch}
+                            onChange={(e) => setSocSearch(e.target.value)}
+                            placeholder="Filter Event ID, IP, MITRE ID, or host..."
+                            className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500"
+                          />
+                          {(['all', 'Wazuh / Sysmon', 'Linux Auth / SSH', 'Firewall / NetFlow'] as const).map((srcOpt) => (
+                            <button
+                              key={srcOpt}
+                              type="button"
+                              onClick={() => setSocSourceFilter(srcOpt)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
+                                socSourceFilter === srcOpt
+                                  ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40'
+                                  : 'bg-slate-900 text-slate-300 border-slate-700'
+                              }`}
+                            >
+                              {srcOpt === 'all' ? `All Sources (${SOC_LOG_DATASET.length})` : srcOpt}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
+                          {filteredSocLogs.map((log) => {
+                            const userVerdict = socVerdicts[log.id];
+                            const isCorrect = userVerdict === log.expectedVerdict;
+                            const sevClass =
+                              log.severity === 'Critical'
+                                ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
+                                : log.severity === 'High'
+                                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                                  : log.severity === 'Medium'
+                                    ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30'
+                                    : 'bg-slate-800 text-slate-300 border-slate-700';
+
+                            return (
+                              <div
+                                key={log.id}
+                                className={`p-3 rounded-lg border transition space-y-2 ${
+                                  userVerdict
+                                    ? isCorrect
+                                      ? 'bg-emerald-950/20 border-emerald-500/40'
+                                      : 'bg-rose-950/20 border-rose-500/40'
+                                    : 'bg-slate-900 border-slate-800'
+                                }`}
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-mono font-bold text-indigo-300">{log.id}</span>
+                                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${sevClass}`}>
+                                      {log.severity}
+                                    </span>
+                                    <span className="font-semibold text-white">{log.summary}</span>
+                                  </div>
+                                  <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-slate-800 text-cyan-300">
+                                    {log.mitreId} · {log.mitreTactic}
+                                  </span>
+                                </div>
+
+                                <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-400">
+                                  <span>Time: <strong className="text-slate-200">{log.timestamp}</strong></span>
+                                  <span>Event: <strong className="text-slate-200">{log.eventId}</strong></span>
+                                  <span>Host: <strong className="text-slate-200">{log.host}</strong></span>
+                                  <span>User: <strong className="text-slate-200">{log.user}</strong></span>
+                                  <span>Src: <strong className="text-slate-200">{log.srcIp}</strong></span>
+                                  {log.destIp && (
+                                    <span>Dst: <strong className="text-slate-200">{log.destIp}</strong></span>
+                                  )}
+                                </div>
+
+                                <pre className="p-2 rounded bg-slate-950 border border-slate-800 text-[10px] font-mono text-emerald-300 overflow-x-auto whitespace-pre-wrap break-all">
+                                  {log.rawLog}
+                                </pre>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => onSetSocVerdict(log.id, 'tp')}
+                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
+                                      userVerdict === 'tp'
+                                        ? 'bg-rose-500/25 text-rose-200 border-rose-400'
+                                        : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
+                                    }`}
+                                  >
+                                    True Positive · Escalate
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => onSetSocVerdict(log.id, 'fp')}
+                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
+                                      userVerdict === 'fp'
+                                        ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400'
+                                        : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
+                                    }`}
+                                  >
+                                    False Positive · Tune
+                                  </button>
+                                </div>
+
+                                {userVerdict && (
+                                  <div
+                                    className={`p-2 rounded-lg text-[11px] border ${
+                                      isCorrect
+                                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+                                        : 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+                                    }`}
+                                  >
+                                    <strong>{isCorrect ? 'Accurate Triage:' : 'Review Triage:'}</strong>{' '}
+                                    {log.triageRationale}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
 
                     {p.id === 'p4' && (
                       <div className="p-4 rounded-xl bg-slate-950 border border-rose-500/30 space-y-3">

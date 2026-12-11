@@ -1,4 +1,4 @@
-import type { LearningTierId, PersistedAcademyState } from '../types/academy';
+import type { LearningTierId, PersistedAcademyState, SocVerdict } from '../types/academy';
 
 const STORAGE_KEY = 'sy0_801_course_state_v3';
 
@@ -12,6 +12,7 @@ export const DEFAULT_PERSISTED_STATE: PersistedAcademyState = {
   pilotChecks: {},
   kevTriaged: {},
   nistChecks: {},
+  socVerdicts: {},
   learningTier: 'entry',
   bestScore: null,
 };
@@ -26,6 +27,17 @@ function isRecordOfBooleans(val: unknown): val is Record<string, boolean> {
 function isRecordOfStrings(val: unknown): val is Record<string, string> {
   if (!val || typeof val !== 'object' || Array.isArray(val)) return false;
   return Object.values(val).every((v) => typeof v === 'string');
+}
+
+function sanitizeSocVerdicts(val: unknown): Record<string, SocVerdict> {
+  if (!val || typeof val !== 'object' || Array.isArray(val)) return {};
+  const result: Record<string, SocVerdict> = {};
+  for (const [k, v] of Object.entries(val)) {
+    if (v === 'tp' || v === 'fp') {
+      result[k] = v;
+    }
+  }
+  return result;
 }
 
 export function sanitizePersistedState(raw: unknown): PersistedAcademyState {
@@ -48,6 +60,7 @@ export function sanitizePersistedState(raw: unknown): PersistedAcademyState {
     pilotChecks: isRecordOfBooleans(obj.pilotChecks) ? obj.pilotChecks : {},
     kevTriaged: isRecordOfBooleans(obj.kevTriaged) ? obj.kevTriaged : {},
     nistChecks: isRecordOfBooleans(obj.nistChecks) ? obj.nistChecks : {},
+    socVerdicts: sanitizeSocVerdicts(obj.socVerdicts),
     learningTier: tier,
     bestScore:
       typeof obj.bestScore === 'number' && obj.bestScore >= 100 && obj.bestScore <= 900

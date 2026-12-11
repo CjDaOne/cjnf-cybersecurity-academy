@@ -134,6 +134,28 @@ export interface NistControl {
   mappedProject: string;
 }
 
+export type SocLogSource = 'Wazuh / Sysmon' | 'Linux Auth / SSH' | 'Firewall / NetFlow';
+export type SocLogSeverity = 'Critical' | 'High' | 'Medium' | 'Low';
+export type SocVerdict = 'tp' | 'fp';
+
+export interface SocLogEntry {
+  id: string;
+  timestamp: string;
+  source: SocLogSource;
+  eventId: string;
+  severity: SocLogSeverity;
+  host: string;
+  user: string;
+  srcIp: string;
+  destIp?: string;
+  mitreId: string;
+  mitreTactic: string;
+  summary: string;
+  rawLog: string;
+  expectedVerdict: SocVerdict;
+  triageRationale: string;
+}
+
 export interface PersistedAcademyState {
   mastered: Record<string, boolean>;
   knownCards: Record<string, boolean>;
@@ -144,6 +166,7 @@ export interface PersistedAcademyState {
   pilotChecks: Record<string, boolean>;
   kevTriaged: Record<string, boolean>;
   nistChecks: Record<string, boolean>;
+  socVerdicts: Record<string, SocVerdict>;
   learningTier: LearningTierId;
   bestScore: number | null;
 }
