@@ -1,13 +1,18 @@
-import { Download, Menu, ShieldCheck, Upload } from 'lucide-react';
+import { Cloud, CloudOff, Download, Menu, ShieldCheck, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { isSupabaseConfigured } from '../lib/supabase';
+import type { CloudSyncStatus } from '../services/cloudSync';
 import type { ViewId } from '../types/academy';
 
 interface HeaderProps {
   activeView: ViewId;
   readinessPct: number;
+  syncStatus: CloudSyncStatus;
+  signedInEmail: string | null;
   onSelectView: (view: ViewId) => void;
   onExportProgress: () => void;
   onImportProgress: (jsonText: string) => void;
+  onOpenSyncModal: () => void;
 }
 
 const NAV_ITEMS: { id: ViewId; label: string }[] = [
@@ -23,9 +28,12 @@ const NAV_ITEMS: { id: ViewId; label: string }[] = [
 export function Header({
   activeView,
   readinessPct,
+  syncStatus,
+  signedInEmail,
   onSelectView,
   onExportProgress,
   onImportProgress,
+  onOpenSyncModal,
 }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -94,6 +102,34 @@ export function Header({
             <span className="text-[11px] text-slate-400">Readiness</span>
             <span className="text-xs font-bold text-emerald-400">{readinessPct}%</span>
           </div>
+          <button
+            type="button"
+            onClick={onOpenSyncModal}
+            title={signedInEmail ? `Cloud Sync (${signedInEmail})` : 'Supabase Cloud Sync'}
+            aria-label="Supabase Cloud Sync"
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-cyan-400 ${
+              signedInEmail
+                ? syncStatus === 'error'
+                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+                  : 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40'
+                : 'bg-slate-800/80 hover:bg-slate-700 text-slate-300 border-slate-700'
+            }`}
+          >
+            {isSupabaseConfigured ? (
+              <Cloud className="w-4 h-4" aria-hidden="true" />
+            ) : (
+              <CloudOff className="w-4 h-4" aria-hidden="true" />
+            )}
+            <span className="hidden md:inline">
+              {signedInEmail
+                ? syncStatus === 'syncing'
+                  ? 'Syncing'
+                  : 'Synced'
+                : isSupabaseConfigured
+                  ? 'Sign In'
+                  : 'Local'}
+            </span>
+          </button>
           <button
             type="button"
             onClick={onExportProgress}

@@ -1,4 +1,11 @@
+import type { User } from '@supabase/supabase-js';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  type CloudSyncStatus,
+  fetchCloudProgress,
+  upsertCloudProgress,
+} from '../services/cloudSync';
 import type { LearningTierId, PersistedAcademyState, SocVerdict } from '../types/academy';
 import {
   DEFAULT_PERSISTED_STATE,
@@ -10,8 +17,14 @@ import {
 export function useAcademyState() {
   const [persisted, setPersisted] = useState<PersistedAcademyState>(() => loadPersistedState().state);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('local');
+
   const toastTimerRef = useRef<number | null>(null);
   const reflectionTimerRef = useRef<number | null>(null);
+  const cloudSyncTimerRef = useRef<number | null>(null);
+  const persistedRef = useRef<PersistedAcademyState>(persisted);
+  persistedRef.current = persisted;
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -23,8 +36,91 @@ export function useAcademyState() {
     return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
       if (reflectionTimerRef.current) window.clearTimeout(reflectionTimerRef.current);
+      if (cloudSyncTimerRef.current) window.clearTimeout(cloudSyncTimerRef.current);
     };
   }, []);
+
+  const hydrateFromCloud = useCallback(
+    async (authUser: User) => {
+      setSyncStatus('syncing');
+      const { state: cloudState, error } = await fetchCloudProgress(authUser.id);
+      if (error) {
+        setSyncStatus('error');
+        showToast('Cloud sync unavailable — using local storage');
+        return;
+      }
+
+      if (cloudState) {
+        setPersisted(cloudState);
+        savePersistedState(cloudState);
+        setSyncStatus('synced');
+      } else {
+        const { error: seedErr } = await upsertCloudProgress(authUser.id, persistedRef.current);
+        setSyncStatus(seedErr ? 'error' : 'synced');
+      }
+    },
+    [showToast]
+  );
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+
+    let mounted = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!mounted) return;
+      const sessionUser = data.session?.user ?? null;
+      setUser(sessionUser);
+      if (sessionUser) {
+        void hydrateFromCloud(sessionUser);
+      } else {
+        setSyncStatus('local');
+      }
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      const nextUser = session?.user ?? null;
+      setUser(nextUser);
+      if (nextUser) {
+        void hydrateFromCloud(nextUser);
+      } else {
+        setSyncStatus('local');
+      }
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, [hydrateFromCloud]);
+
+  const scheduleCloudSync = useCallback(
+    (nextState: PersistedAcademyState) => {
+      if (!user || !isSupabaseConfigured) return;
+      if (cloudSyncTimerRef.current) window.clearTimeout(cloudSyncTimerRef.current);
+      setSyncStatus('syncing');
+      cloudSyncTimerRef.current = window.setTimeout(() => {
+        void upsertCloudProgress(user.id, nextState).then(({ error }) => {
+          setSyncStatus(error ? 'error' : 'synced');
+        });
+      }, 600);
+    },
+    [user]
+  );
+
+  const syncNow = useCallback(async () => {
+    if (!user || !isSupabaseConfigured) return;
+    setSyncStatus('syncing');
+    const { error } = await upsertCloudProgress(user.id, persistedRef.current);
+    if (error) {
+      setSyncStatus('error');
+      showToast('Cloud sync failed — saved locally');
+    } else {
+      setSyncStatus('synced');
+      showToast('Progress synced with Supabase');
+    }
+  }, [showToast, user]);
 
   const updateAndSave = useCallback(
     (updater: (prev: PersistedAcademyState) => PersistedAcademyState, debounceMs = 0) => {
@@ -40,10 +136,11 @@ export function useAcademyState() {
         } else if (!savePersistedState(next)) {
           showToast('Unable to save to browser storage');
         }
+        scheduleCloudSync(next);
         return next;
       });
     },
-    [showToast]
+    [scheduleCloudSync, showToast]
   );
 
   const toggleMastered = useCallback(
@@ -175,8 +272,9 @@ export function useAcademyState() {
     const fresh = { ...DEFAULT_PERSISTED_STATE };
     setPersisted(fresh);
     savePersistedState(fresh);
+    scheduleCloudSync(fresh);
     showToast('All course & academy progress reset');
-  }, [showToast]);
+  }, [scheduleCloudSync, showToast]);
 
   const exportProgressJson = useCallback(() => {
     const blob = new Blob([JSON.stringify(persisted, null, 2)], { type: 'application/json' });
@@ -195,6 +293,7 @@ export function useAcademyState() {
         const parsed = sanitizePersistedState(JSON.parse(jsonText));
         setPersisted(parsed);
         savePersistedState(parsed);
+        scheduleCloudSync(parsed);
         showToast('Progress imported successfully');
         return true;
       } catch {
@@ -202,11 +301,14 @@ export function useAcademyState() {
         return false;
       }
     },
-    [showToast]
+    [scheduleCloudSync, showToast]
   );
 
   return {
     persisted,
+    user,
+    syncStatus,
+    syncNow,
     toastMsg,
     showToast,
     toggleMastered,

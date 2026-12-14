@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AuthSyncModal } from './components/AuthSyncModal';
 import { CjnfLabView } from './components/CjnfLabView';
 import { ConfirmModal } from './components/ConfirmModal';
 import { DashboardView } from './components/DashboardView';
@@ -17,9 +18,13 @@ export function App() {
   const [activeView, setActiveView] = useState<ViewId>('dashboard');
   const [activeDomain, setActiveDomain] = useState<DomainId>('D1');
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
 
   const {
     persisted,
+    user,
+    syncStatus,
+    syncNow,
     toastMsg,
     showToast,
     toggleMastered,
@@ -48,9 +53,12 @@ export function App() {
       <Header
         activeView={activeView}
         readinessPct={readinessPct}
+        syncStatus={syncStatus}
+        signedInEmail={user?.email ?? null}
         onSelectView={setActiveView}
         onExportProgress={exportProgressJson}
         onImportProgress={importProgressJson}
+        onOpenSyncModal={() => setSyncModalOpen(true)}
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
@@ -123,6 +131,15 @@ export function App() {
           setConfirmResetOpen(false);
         }}
         onCancel={() => setConfirmResetOpen(false)}
+      />
+
+      <AuthSyncModal
+        open={syncModalOpen}
+        user={user}
+        syncStatus={syncStatus}
+        onSyncNow={syncNow}
+        onToast={showToast}
+        onClose={() => setSyncModalOpen(false)}
       />
 
       <Toast message={toastMsg} />
